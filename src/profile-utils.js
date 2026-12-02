@@ -11,9 +11,9 @@ export const hasDivision = t => t !== 'UNRANKED' && !isHighTier(t);
 
 export function validateRiotId(value) {
   const riotId = String(value ?? '').trim();
-  const matches = riotId.match(/^([^#]{2,16})#([^#\s]{3,5})$/u);
-  if (!matches || !matches[1].trim() || /[\r\n@]/u.test(riotId)) {
-    throw new Error('롤 계정 형식 오류: 게임이름#태그 형식으로 다시 입력해주세요. (예: 까마귀#KR1 / 닉네임 2~16자, 태그 3~5자, 태그에 공백 불가)');
+  const matches = riotId.match(/^([^#]{2,16})#((?:[^#\s]| ){3,5})$/u);
+  if (!matches || !matches[1].trim() || !matches[2].trim() || /[\r\n@]/u.test(riotId)) {
+    throw new Error('롤 계정 형식 오류: 게임이름#태그 형식으로 다시 입력해주세요. (예: 까마귀#KR1 / 닉네임 2~16자, 태그 3~5자, 닉네임·태그 공백 허용)');
   }
   return riotId;
 }

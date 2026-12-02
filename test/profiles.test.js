@@ -15,6 +15,14 @@ test('Riot ID 단일 입력, 티어 및 선호 라인 검증',()=>{
   assert.throws(()=>validateProfile({...base,currentDivision:'5'}),/1~4/);
   assert.throws(()=>validateProfile({...base,peakTier:'BRONZE',peakDivision:'1'}),/최고 티어/);
 });
+test('Riot ID 이름과 태그 내부 공백을 보존하고 잘못된 형식은 거부한다',()=>{
+  for (const riotId of ['까마 귀#KR1','까마귀#K R1','까마 귀#K R','AB CD#A B C','까마귀#A  B']) {
+    assert.equal(validateProfile({...base,riotId}).riotId,riotId);
+  }
+  for (const riotId of ['까마귀','까마귀#','까마귀#   ','  #KR1','까마귀#A#B','까마귀#A B C D','까마귀#A\tB','까마귀#A\nB','까마귀#A@B']) {
+    assert.throws(()=>validateProfile({...base,riotId}),/형식 오류/);
+  }
+});
 test('9명 명단에서 현재/최고/라인과 참여 판수 및 시작 전 신규 구분',()=>{
   const session={guildId:'g',round:3};
   const players=Array.from({length:9},(_,i)=>({id:`u${i}`,matchesPlayed:i%3+1}));
