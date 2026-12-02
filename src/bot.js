@@ -12,7 +12,7 @@ import { getGuild,persist,state } from './store.js';
 import { renderBoard } from './render.js';
 import { getProfile,markOnnjRegistered,restoreOnnjStatuses } from './profiles.js';
 import { beginGame as beginGameSafe } from './game-service.js';
-import { beginRegistration,formatOwnProfile,handleRegistrationInteraction } from './registration.js';
+import { beginRegistration,formatOwnProfile,handleRegistrationInteraction,registrationErrorContext } from './registration.js';
 import {handleModeCommand,handleModeButton,handleModeSelect,safeRefresh as safeRefreshMode} from './mode-controller.js';
 import {handleGeneralCommand,handleGeneralButton,handleGeneralSelect,handleGeneralModal} from './general-controller.js';
 import {renderGeneralBoard} from './general-render.js';
@@ -230,26 +230,35 @@ client.on(Events.InteractionCreate,async(i)=>{
       const result=await handleRegistrationInteraction(i);
       if(result?.registered){
         const guild=getGuild(result.guildId);
+        const refreshWarnings=[];
         if(guild.active?.status==='open' && (
           (!result.mode && result.sessionId===guild.active.id) ||
           guild.active.players[result.userId] ||
           guild.active.currentIds?.includes(result.userId)
-        ))await safeRefresh(guild.active);
+        ))refreshWarnings.push(await safeRefresh(guild.active));
         // 기존 모집에 대기 중이던 사용자가 /내전등록으로 등록한 경우도 반영.
         for(const session of Object.values(guild.modeQueues??{})){
           if(session?.status!=='open')continue;
           const target=session.id===result.sessionId && session.mode===result.mode;
           const present=session.waiting.some(p=>p.id===result.userId)
             ||session.current.some(p=>p.id===result.userId);
-          if(target||present)await safeRefreshMode(session,client);
+          if(target||present)refreshWarnings.push(await safeRefreshMode(session,client));
         }
+        const warning=refreshWarnings.filter(Boolean).join('\n');
+        if(warning)await i.followUp({content:warning.trim(),flags:MessageFlags.Ephemeral});
       }
     }else if(command){if(i.commandName==='내전')await handleCommand(i);else await handleProfileCommand(i);}
     else if(button)await handleButton(i);
     else await handleSelect(i);
   }catch(error){
-    console.error('상호작용 오류:',error);
-    const message=error instanceof Error?error.message:'알 수 없는 오류입니다.';
+    const context={guildId:i.guildId,userId:i.user?.id,command:i.commandName??null,
+      action:i.customId?.split(':').slice(0,2).join(':')??null,
+      ...(registration?registrationErrorContext(i):{})};
+    console.error('상호작용 오류:',context,error);
+    const reason=error instanceof Error?error.message:'알 수 없는 오류입니다.';
+    const steps={profile:'기본 정보 입력',openDetails:'티어 세부 정보 창 열기',details:'티어 세부 정보 입력',save:'최종 등록 및 참가 신청',resume:'기존 등록 이어가기',cancel:'등록 취소'};
+    const step=registration?steps[context.action]??'프로필 등록':null;
+    const message=step?'**'+step+' 중 오류 발생**\n원인: '+reason+'\n계속하려면 현재 모집판의 참가 신청(정보 수정 중이면 내 정보 수정) 버튼을 다시 눌러주세요.':reason;
     try{
       if(i.deferred)await i.editReply({content:`⚠️ ${message}`,components:[]});
       else if(i.replied)await i.followUp({content:`⚠️ ${message}`,flags:MessageFlags.Ephemeral});
